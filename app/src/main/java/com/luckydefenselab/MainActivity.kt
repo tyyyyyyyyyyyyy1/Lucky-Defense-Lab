@@ -16,7 +16,8 @@ import java.io.FileInputStream
 import java.security.MessageDigest
 
 class MainActivity : Activity() {
-    private val targetPackage = "com.percent.aos.luckydefense"
+    private val knownPackage = "com.percent.aos.luckydefense"
+    private var targetPackage = knownPackage
     private lateinit var report: TextView
     private val apkFiles = mutableListOf<Pair<String, File>>()
     private var pendingExport: File? = null
@@ -64,6 +65,27 @@ class MainActivity : Activity() {
     }
 
     @Suppress("DEPRECATION")
+    private fun discoverGamePackage(): String? {
+        val apps = if (Build.VERSION.SDK_INT >= 33) {
+            packageManager.getInstalledApplications(
+                PackageManager.ApplicationInfoFlags.of(0)
+            )
+        } else {
+            packageManager.getInstalledApplications(0)
+        }
+        val matches = apps.mapNotNull { app ->
+            val label = packageManager.getApplicationLabel(app).toString()
+            if (label.contains("lucky", ignoreCase = true) &&
+                label.contains("defense", ignoreCase = true)) app.packageName else null
+        }
+        return when {
+            knownPackage in matches -> knownPackage
+            matches.isNotEmpty() -> matches.first()
+            else -> null
+        }
+    }
+
+    @Suppress("DEPRECATION")
     private fun getTargetInfo(): PackageInfo {
         return if (Build.VERSION.SDK_INT >= 33) {
             packageManager.getPackageInfo(targetPackage,
@@ -76,6 +98,12 @@ class MainActivity : Activity() {
     private fun scanInstalledGame() {
         apkFiles.clear()
         try {
+            val discovered = discoverGamePackage()
+            if (discovered == null) {
+                report.text = "Could not find an installed launcher app named Lucky Defense. If your build uses a different display name, tell me the app name and package ID shown in Android App Info."
+                return
+            }
+            targetPackage = discovered
             val info = getTargetInfo()
             val app = info.applicationInfo ?: error("Package has no application information")
             val version = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode.toString()
