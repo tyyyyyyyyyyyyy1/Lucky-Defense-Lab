@@ -26,6 +26,7 @@ class MainActivity : Activity() {
     private lateinit var report: TextView
     private val apkFiles = mutableListOf<Pair<String, File>>()
     private var pendingExport: File? = null
+    private var selectedInspectionFile: File? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -49,6 +50,10 @@ class MainActivity : Activity() {
         val select = Button(this).apply {
             text = "SELECT EXPORTED APK TO INSPECT"
             setOnClickListener { selectApkForInspection() }
+        }
+        val securityScan = Button(this).apply {
+            text = "RUN DEFENSIVE SECURITY SCAN"
+            setOnClickListener { scanSelectedFile() }
         }
         val copy = Button(this).apply {
             text = "COPY REPORT"
@@ -75,6 +80,7 @@ class MainActivity : Activity() {
         root.addView(title)
         root.addView(subtitle)
         root.addView(select)
+        root.addView(securityScan)
         root.addView(copy)
         root.addView(share)
         root.addView(scan)
@@ -104,6 +110,7 @@ class MainActivity : Activity() {
             contentResolver.openInputStream(uri)?.use { input ->
                 temp.outputStream().use { output -> input.copyTo(output) }
             } ?: error("Android could not open the selected file.")
+            selectedInspectionFile = temp
             val out = StringBuilder()
             out.appendLine("LUCKY DEFENSE LAB — APK INSPECTION")
             out.appendLine("Generated: ${java.util.Date()}")
@@ -198,6 +205,26 @@ class MainActivity : Activity() {
         } catch (e: Exception) {
             report.text = "APK INSPECTION FAILED\n${e.javaClass.simpleName}: ${e.message}\n\nTry selecting the original .apk file again."
         }
+    }
+
+    private fun scanSelectedFile() {
+        val file = selectedInspectionFile
+        if (file == null || !file.isFile) {
+            Toast.makeText(this, "Select an APK or split file first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        report.text = "Running offline defensive scan… Large Unity files may take a few minutes."
+        Thread {
+            val result = try {
+                SecurityScanner.scan(file)
+            } catch (e: Exception) {
+                "SECURITY SCAN FAILED\\n" + e.javaClass.simpleName + ": " + e.message
+            }
+            runOnUiThread {
+                report.text = result
+                Toast.makeText(this, "Security scan complete", Toast.LENGTH_SHORT).show()
+            }
+        }.start()
     }
 
     private fun copyReport() {
